@@ -22,6 +22,12 @@ git clone https://github.com/playideas/ivs-retrain-tool.git
 cd ivs-retrain-tool
 ```
 
+GitHub에서 **zip으로 내려받았다면** 파일에 "인터넷에서 받음" 표시가 붙어 PowerShell이 `scripts\*.ps1` 실행을 막습니다(`디지털 서명되지 않았습니다` 오류). 압축을 푼 뒤 한 번 풀어 주세요. git clone으로 받았다면 필요 없습니다.
+
+```powershell
+Get-ChildItem -Recurse -File | Unblock-File
+```
+
 따로 공유받은 구글 드라이브에서 두 파일을 받아 **레포 루트에서** 풉니다.
 
 ```powershell
@@ -148,6 +154,8 @@ py -3.11 -m venv .venv-train
 
 ## 문제 해결
 
+- **`scripts\*.ps1` 실행 시 "디지털 서명되지 않았습니다" / 실행 정책 오류:** zip으로 받은 경우 위 2단계의 `Unblock-File`을 실행하세요. 회사 PC 정책으로 그래도 막히면 `powershell -ExecutionPolicy Bypass -File scripts\dev_cell.ps1`처럼 그 실행에만 정책을 풀어 실행할 수 있습니다.
+- **pip 설치 중 `UnicodeDecodeError: 'cp949'`:** requirements 파일에 한글이 들어가면 한글 Windows의 pip가 읽지 못합니다. requirements 파일은 영문으로만 유지하세요.
 - **모델을 처음 고르면 [모델 추론] 버튼이 몇 초간 꺼져 있음:** 추론 엔진(워커)을 띄우고 모델을 불러오는 중입니다. 잠시 기다리면 켜집니다.
 - **모델 목록이 비어 있음:** `models/<도구>/`가 풀려 있는지, 배치 개소에 맞는 모델이 있는지 확인하세요.
 - **EfficientAD 학습 시 교사 가중치 다운로드가 SSL 오류로 실패:** 사내망 인증서 문제입니다. 파일을 직접 받아(sha256 확인) anomalib 캐시 폴더에 두면 됩니다.
