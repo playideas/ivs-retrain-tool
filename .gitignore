@@ -1,0 +1,29 @@
+node_modules/
+dist/
+target/
+*.log
+apps/desktop/src-tauri/gen/
+worker/build/
+worker/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+release/
+.venv/
+.venv-train/
+.tools/
+
+# 데이터·가중치: 따로 받는다 (README 참고)
+fake_ivs_dataset/
+fake_ivs_dataset.zip
+models/*/
+*.pth
+*.pt
+*.ckpt
+*.onnx
+EfficientAD-main.zip
+
+# 내부 작업 문서
+IVS_재학습툴_설계프롬프트.md
+docs/학습담당자_인계.md
+docs/*.pptx

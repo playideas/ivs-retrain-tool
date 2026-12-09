@@ -1,0 +1,33 @@
+{
+  "tool": "sorting",
+  "productName": "소팅머신 재학습 도구",
+  "identifier": "com.playidealab.ivs.sorting",
+  "imageExtensions": ["jpg", "jpeg", "png", "bmp"],
+  "features": { "warp4pt": true, "siteColumn": false },
+  "warp": {
+    "fitMargin": 0.02,
+    "expand": false,
+    "keepOriginals": true,
+    "jpegQuality": 95
+  },
+  "classes": [
+    { "key": "Base",    "label": "Base",    "color": "#8E8E93" },
+    { "key": "Pallet",  "label": "Pallet",  "color": "#34C759" },
+    { "key": "Blocked", "label": "Blocked", "color": "#AF52DE" },
+    { "key": "OK",      "label": "OK",      "color": "#0A84FF" },
+    { "key": "NG",      "label": "NG",      "color": "#FF9500" },
+    { "key": "Dirty",   "label": "Dirty",   "color": "#A2845E" }
+  ],
+  "sites": ["SortingMachine"],
+  "models": [
+    { "key": "KFD",      "label": "KFD (키프레임 판정)" },
+    { "key": "CellOD",   "label": "셀 OD (셀 검출)" },
+    { "key": "CellAD",   "label": "셀 AD (셀 이상 판정)" },
+    { "key": "PalletAD", "label": "팔레트 AD (이물 판정)" }
+  ],
+  "frameRules": {
+    "autoExcludeOnTrain": true,
+    "exactlyOne": [["Base", "Pallet", "Blocked", "Dirty"]],
+    "maxIou": [{ "classes": ["OK", "NG"], "max": 0.1 }]
+  }
+}

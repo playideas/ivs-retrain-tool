@@ -1,0 +1,9 @@
+# 추론 워커 (Python 3.10). 개발 환경 기준 버전.
+#   py -3.10 -m venv .venv
+#   .venv\Scripts\python.exe -m pip install -r worker\requirements.txt
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1
+torchvision==0.29.1
+ultralytics==8.4.231
+opencv-python==5.1.0.95
+numpy==2.2.6

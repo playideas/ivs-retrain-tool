@@ -1,0 +1,23 @@
+{
+  "productName": "셀찍힘 재학습 도구",
+  "mainBinaryName": "ivs-cell",
+  "identifier": "com.playidealab.ivs.cell",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "셀찍힘 재학습 도구",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1100,
+        "minHeight": 700,
+        "center": true
+      }
+    ]
+  },
+  "bundle": {
+    "resources": {
+      "../../../models/cell/": "models/"
+    }
+  }
+}
