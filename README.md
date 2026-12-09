@@ -32,7 +32,7 @@
 | `ivs_models_20261209.zip` | `models/cell/…`, `models/sorting/…` | 약 200MB |
 | `fake_ivs_dataset_20261209.zip` | `fake_ivs_dataset/fake_ivs_dataset/…` | 약 190MB |
 
-드라이브 링크: `<구글 드라이브 링크>`
+드라이브 링크는 따로 공유합니다.
 
 ## 구조
 

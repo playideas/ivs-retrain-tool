@@ -22,7 +22,7 @@ git clone https://github.com/playideas/ivs-retrain-tool.git
 cd ivs-retrain-tool
 ```
 
-구글 드라이브에서 두 파일을 받아 **레포 루트에서** 풉니다(README의 링크 참고).
+따로 공유받은 구글 드라이브에서 두 파일을 받아 **레포 루트에서** 풉니다.
 
 ```powershell
 Expand-Archive ivs_models_20261209.zip -DestinationPath .
