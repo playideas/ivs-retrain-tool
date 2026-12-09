@@ -22,9 +22,13 @@ git clone https://github.com/playideas/ivs-retrain-tool.git
 cd ivs-retrain-tool
 ```
 
-GitHub에서 **zip으로 내려받았다면** 파일에 "인터넷에서 받음" 표시가 붙어 PowerShell이 `scripts\*.ps1` 실행을 막습니다(`디지털 서명되지 않았습니다` 오류). 압축을 푼 뒤 한 번 풀어 주세요. git clone으로 받았다면 필요 없습니다.
+GitHub에서 **zip으로 내려받았다면** 파일에 "인터넷에서 받음" 표시가 붙어 PowerShell이 `scripts\*.ps1` 실행을 막습니다(`디지털 서명되지 않았습니다` 오류). git clone으로 받았다면 필요 없습니다.
 
 ```powershell
+# 압축을 풀기 전에 zip 파일 자체의 표시를 풀면, 풀린 파일에는 표시가 붙지 않습니다
+Unblock-File "$env:USERPROFILE\Downloads\ivs-retrain-tool-main.zip"
+
+# 이미 풀었다면 레포 폴더에서
 Get-ChildItem -Recurse -File | Unblock-File
 ```
 
