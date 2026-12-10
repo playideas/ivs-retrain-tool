@@ -3,6 +3,9 @@
  * labelImg: Copyright (c) 2015-Present Tzutalin, MIT License (THIRD_PARTY_LICENSES/labelImg-LICENSE.txt)
  *
  * 박스는 이미지 픽셀 좌표로 받고, 화면 변환(확대·이동)은 이 컴포넌트 안에서만 한다.
+ *
+ * 박스 그리기: 좌상단 클릭 → 우하단 클릭(버튼을 누르고 있을 필요 없음). 누른 채 끌어서 그려도 된다.
+ *   첫 클릭 뒤 Esc나 우클릭으로 취소한다.
  */
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { ClassDef } from "../profile/types";
@@ -48,7 +51,7 @@ interface Props {
 }
 
 type Drag =
-  | { kind: "draw"; start: Point; cur: Point }
+  | { kind: "draw"; start: Point; cur: Point; sx: number; sy: number }
   | { kind: "move"; id: string; start: Point; orig: Rect; rect: Rect }
   | { kind: "resize"; id: string; handle: Handle; rect: Rect; orig: Rect }
   | { kind: "pan"; sx: number; sy: number; ox: number; oy: number };
@@ -63,6 +66,8 @@ interface View {
 
 const HANDLE_PX = 8;
 const HIT_PX = 7;
+/** 누른 채 이만큼(화면 px) 움직였으면 끌어서 그린 것으로, 아니면 첫 꼭짓점 클릭으로 본다 */
+const CLICK_PX = 4;
 const MIN_SCALE = 0.02;
 const MAX_SCALE = 40;
 
@@ -72,6 +77,8 @@ export const BoxCanvas = forwardRef<BoxCanvasHandle, Props>(function BoxCanvas(p
   const imgRef = useRef<HTMLImageElement | null>(null);
   const viewRef = useRef<View>({ s: 1, ox: 0, oy: 0, auto: true });
   const dragRef = useRef<Drag | null>(null);
+  /** 클릭 두 번 그리기: 찍어 둔 첫 꼭짓점 (이미지 좌표) */
+  const anchorRef = useRef<Point | null>(null);
   const hoverRef = useRef<Point | null>(null);
   const spaceRef = useRef(false);
   const propsRef = useRef(props);
@@ -146,9 +153,17 @@ export const BoxCanvas = forwardRef<BoxCanvasHandle, Props>(function BoxCanvas(p
     }
     if (p.pending) drawRect(p.pending, "#ffffff", true, false);
     if (drag?.kind === "draw") drawRect(rectFromPoints(drag.start, drag.cur), "#ffd60a", true, false);
+    const hv = hoverRef.current;
+    const anchor = anchorRef.current;
+    if (anchor && p.mode === "draw" && !p.pending) {
+      if (hv) drawRect(rectFromPoints(anchor, clampPoint(hv, p.imageWidth, p.imageHeight)), "#ffd60a", true, false);
+      ctx.save();
+      ctx.fillStyle = "#ffd60a";
+      ctx.fillRect(anchor.x * s + ox - 3, anchor.y * s + oy - 3, 6, 6);
+      ctx.restore();
+    }
 
     // 그리기 모드 십자선 (labelImg와 같이)
-    const hv = hoverRef.current;
     if (p.mode === "draw" && hv && !drag && !p.pending) {
       const x = hv.x * s + ox;
       const y = hv.y * s + oy;
@@ -206,6 +221,7 @@ export const BoxCanvas = forwardRef<BoxCanvasHandle, Props>(function BoxCanvas(p
   useEffect(() => {
     imgRef.current = null;
     dragRef.current = null;
+    anchorRef.current = null;
     requestDraw();
     if (!props.imageUrl) return;
     let alive = true;
@@ -275,8 +291,9 @@ export const BoxCanvas = forwardRef<BoxCanvasHandle, Props>(function BoxCanvas(p
           spaceRef.current = true;
           setCursor("grab");
         }
-      } else if (keyCode(e) === "Escape" && dragRef.current?.kind === "draw") {
-        dragRef.current = null;
+      } else if (keyCode(e) === "Escape" && (dragRef.current?.kind === "draw" || anchorRef.current)) {
+        if (dragRef.current?.kind === "draw") dragRef.current = null;
+        anchorRef.current = null;
         requestDraw();
       }
     };
@@ -294,7 +311,10 @@ export const BoxCanvas = forwardRef<BoxCanvasHandle, Props>(function BoxCanvas(p
     };
   }, [requestDraw]);
 
-  useEffect(() => setCursor(props.mode === "draw" ? "crosshair" : "default"), [props.mode]);
+  useEffect(() => {
+    setCursor(props.mode === "draw" ? "crosshair" : "default");
+    anchorRef.current = null;
+  }, [props.mode]);
 
   const toImage = (e: { clientX: number; clientY: number }): Point => {
     const r = canvasRef.current!.getBoundingClientRect();
@@ -317,6 +337,12 @@ export const BoxCanvas = forwardRef<BoxCanvasHandle, Props>(function BoxCanvas(p
       return;
     }
     if (e.button === 2) {
+      if (anchorRef.current) {
+        // 첫 꼭짓점만 찍은 상태면 우클릭 = 취소
+        anchorRef.current = null;
+        requestDraw();
+        return;
+      }
       const hit = hitBox(p.boxes, pt, p.selectedId);
       if (hit) {
         p.onSelect(hit.id);
@@ -327,8 +353,19 @@ export const BoxCanvas = forwardRef<BoxCanvasHandle, Props>(function BoxCanvas(p
     if (e.button !== 0 || p.pending) return;
 
     if (p.mode === "draw") {
+      const anchor = anchorRef.current;
+      if (anchor) {
+        // 두 번째 클릭: 박스 완성. 첫 꼭짓점과 거의 같은 곳이면 무시하고 계속 기다린다.
+        const r = rectFromPoints(anchor, clampPoint(pt, w, h));
+        if (isValidSize(r)) {
+          anchorRef.current = null;
+          p.onDrawn(r, { x: e.clientX, y: e.clientY });
+        }
+        requestDraw();
+        return;
+      }
       const start = clampPoint(pt, w, h);
-      dragRef.current = { kind: "draw", start, cur: start };
+      dragRef.current = { kind: "draw", start, cur: start, sx: e.clientX, sy: e.clientY };
     } else {
       const tol = HIT_PX / viewRef.current.s;
       const sel = p.boxes.find((b) => b.id === p.selectedId);
@@ -380,7 +417,9 @@ export const BoxCanvas = forwardRef<BoxCanvasHandle, Props>(function BoxCanvas(p
       setCursor(spaceRef.current ? "grab" : p.mode === "draw" ? "crosshair" : "default");
     } else if (d.kind === "draw") {
       const r = rectFromPoints(d.start, d.cur);
-      if (isValidSize(r)) p.onDrawn(r, { x: e.clientX, y: e.clientY });
+      const dragged = Math.hypot(e.clientX - d.sx, e.clientY - d.sy) >= CLICK_PX;
+      if (dragged && isValidSize(r)) p.onDrawn(r, { x: e.clientX, y: e.clientY });
+      else if (!dragged) anchorRef.current = d.start; // 클릭만 했으면 첫 꼭짓점으로 두고 두 번째 클릭을 기다린다
     } else {
       const changed = d.rect.x1 !== d.orig.x1 || d.rect.y1 !== d.orig.y1 || d.rect.x2 !== d.orig.x2 || d.rect.y2 !== d.orig.y2;
       if (changed && isValidSize(d.rect)) p.onBoxChange(d.id, d.rect);

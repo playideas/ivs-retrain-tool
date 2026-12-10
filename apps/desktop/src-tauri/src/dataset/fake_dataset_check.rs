@@ -59,6 +59,7 @@ fn fake_dataset() {
         let db = Mutex::new(open_memory());
         let req = CreateRequest {
             pressed_ts: "2026-12-09_160000".into(),
+            label_format: Default::default(),
             rows: vec![CreateRow {
                 path: d.to_string_lossy().into(),
                 site_name: "Bottom".into(),
@@ -132,6 +133,7 @@ fn seed_data_root() {
     let out = create_batches(
         &CreateRequest {
             pressed_ts: ts,
+            label_format: Default::default(),
             rows,
         },
         &prof,
@@ -194,7 +196,7 @@ fn real_worker_warp() {
     let t0 = std::time::Instant::now();
     let mut events = 0;
     let res = create_batches(
-        &CreateRequest { pressed_ts: "2026-12-09_170000".into(), rows: rows.clone() },
+        &CreateRequest { pressed_ts: "2026-12-09_170000".into(), rows: rows.clone(), label_format: Default::default() },
         &prof,
         &paths,
         &db,
@@ -217,7 +219,7 @@ fn real_worker_warp() {
     let mut t_cancel = None;
     let mut max_done = 0;
     let res = create_batches(
-        &CreateRequest { pressed_ts: "2026-12-09_180000".into(), rows: rows[..1].to_vec() },
+        &CreateRequest { pressed_ts: "2026-12-09_180000".into(), rows: rows[..1].to_vec(), label_format: Default::default() },
         &prof,
         &paths,
         &db,
@@ -309,6 +311,7 @@ fn real_worker_infer_batch() {
         crate::db::repo_sites::ensure_builtin(&db.lock().unwrap(), &prof.sites).unwrap();
         let req = CreateRequest {
             pressed_ts: "2026-12-09_170000".into(),
+            label_format: Default::default(),
             rows: vec![CreateRow {
                 path: root.join(tool).join(folder).to_string_lossy().into(),
                 site_name: site.into(),

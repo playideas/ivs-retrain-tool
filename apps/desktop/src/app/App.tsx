@@ -4,6 +4,7 @@ import { useAppInfo } from "../profile/store";
 import { EV_CLOSE_REQUESTED, errorMessage, ipc } from "../lib/ipc";
 import { useNav, type Tab } from "./store";
 import { Toasts, toast } from "./toast";
+import { ShortcutPrompt } from "./ShortcutPrompt";
 import { DatasetList } from "../features/dataset/DatasetList";
 import { BatchDetail } from "../features/dataset/BatchDetail";
 import { LabelingPage } from "../features/labeling/LabelingPage";
@@ -50,6 +51,7 @@ export function App() {
       <main className="main">
         <Page />
       </main>
+      <ShortcutPrompt />
       <Toasts />
     </div>
   );

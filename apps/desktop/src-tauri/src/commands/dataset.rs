@@ -1,7 +1,8 @@
 //! 데이터셋 탭 command (DS-01 ~ DS-04)
 
 use crate::dataset::create::{self, CreateOutcome, CreateRequest};
-use crate::dataset::scan::{scan_folder, FolderScan};
+use crate::dataset::label_import::LabelFormat;
+use crate::dataset::scan::{scan_folder, scan_folder_as, FolderScan};
 use crate::dataset::sync::sync_batch;
 use crate::dataset::warp::{self, WorkerWarper};
 use crate::db::repo_batches::{self, BatchRow};
@@ -123,12 +124,14 @@ pub async fn scan_folders(
     app: AppHandle,
     state: State<'_, AppState>,
     paths: Vec<String>,
+    label_format: Option<LabelFormat>,
 ) -> AppResult<Vec<FolderScan>> {
     let profile = state.profile.clone();
+    let format = label_format.unwrap_or_default();
     let scans = tauri::async_runtime::spawn_blocking(move || {
         paths
             .iter()
-            .map(|p| scan_folder(Path::new(p), &profile))
+            .map(|p| scan_folder_as(Path::new(p), &profile, format))
             .collect::<Vec<_>>()
     })
     .await

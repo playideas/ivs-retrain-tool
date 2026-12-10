@@ -10,9 +10,9 @@
 입력은 지금은 가짜 데이터셋의 split csv(train+valid)다. Phase 2에서는 앱 배치 목록으로 바뀐다(11.3).
 
 예 (레포 루트):
-  .venv-train\\Scripts\\python.exe scripts\\train\\build_datasets.py sorting --data fake_ivs_dataset\\fake_ivs_dataset ^
+  .venv\\Scripts\\python.exe scripts\\train\\build_datasets.py sorting --data fake_ivs_dataset\\fake_ivs_dataset ^
       --builder .tools\\ivs_dataset_builder --work <작업 폴더> --resize 1280x720
-  .venv-train\\Scripts\\python.exe scripts\\train\\build_datasets.py cell --data fake_ivs_dataset\\fake_ivs_dataset ^
+  .venv\\Scripts\\python.exe scripts\\train\\build_datasets.py cell --data fake_ivs_dataset\\fake_ivs_dataset ^
       --builder .tools\\ivs_dataset_builder --work <작업 폴더> --site-map AU="Anode Cup Upper" CL="Cathode Cup Lower"
 """
 import argparse

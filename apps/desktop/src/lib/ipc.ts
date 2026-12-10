@@ -68,9 +68,16 @@ export interface FolderScan {
   labelInvalid: number;
   labelSkipped: number;
   classesMismatch: { folder: string[]; profile: string[] } | null;
+  /** 고른 형식이 아닌 라벨 파일이 있으면 그 형식 이름 */
+  otherLabelFormats: string[];
+  /** 폴더 라벨을 통째로 가져오지 못한 이유 (COCO json이 여러 개 등) */
+  labelError: string | null;
   excluded: { code: string; message: string } | null;
   firstImage: string | null;
 }
+
+/** 배치 생성 때 폴더 라벨 형식 (2026-12-10 피드백) */
+export type LabelFormat = "yolo" | "voc" | "coco";
 
 export type WarpMode = "none" | "as_is" | "applied";
 
@@ -90,6 +97,7 @@ export interface WarpPreview {
 
 export interface CreateRequest {
   pressedTs: string;
+  labelFormat: LabelFormat;
   rows: { path: string; siteName: string; memo: string; warpMode: WarpMode; warp: WarpSpec | null }[];
 }
 
@@ -199,6 +207,12 @@ export interface InferBatchFinishedEvent {
   error: AppError | null;
 }
 
+/** 첫 실행 바탕화면 바로가기 묻기: create = 새로 만들기, update = 옛 exe를 가리키는 바로가기 바꾸기 */
+export interface ShortcutOffer {
+  kind: "create" | "update";
+  name: string;
+}
+
 export const EV_MODEL_STATE = "model-state";
 export const EV_INFER_PROGRESS = "infer-batch-progress";
 export const EV_INFER_FINISHED = "infer-batch-finished";
@@ -209,6 +223,8 @@ export const EV_CLOSE_REQUESTED = "app-close-requested";
 export const ipc = {
   frontendReady: () => invoke<void>("frontend_ready"),
   exitApp: () => invoke<void>("exit_app"),
+  getShortcutOffer: () => invoke<ShortcutOffer | null>("get_shortcut_offer"),
+  answerShortcutOffer: (accept: boolean) => invoke<void>("answer_shortcut_offer", { accept }),
 
   getAppInfo: () => invoke<AppInfo>("get_app_info"),
   listSites: () => invoke<Site[]>("list_sites"),
@@ -221,7 +237,7 @@ export const ipc = {
     invoke<number>("sync_batch_labels", { batchId, imageId: imageId ?? null }),
   listBatchImages: (batchId: number) => invoke<ImageRow[]>("list_batch_images", { batchId }),
 
-  scanFolders: (paths: string[]) => invoke<FolderScan[]>("scan_folders", { paths }),
+  scanFolders: (paths: string[], labelFormat: LabelFormat) => invoke<FolderScan[]>("scan_folders", { paths, labelFormat }),
   proposeBatchNames: (pressedTs: string, count: number) =>
     invoke<string[]>("propose_batch_names", { pressedTs, count }),
   startCreateBatches: (req: CreateRequest) => invoke<number>("start_create_batches", { req }),
@@ -236,7 +252,7 @@ export const ipc = {
   saveLabels: (batchId: number, imageId: number, boxes: PixelBox[]) =>
     invoke<SaveResult>("save_labels", { batchId, imageId, boxes }),
 
-  listModels: (site?: string) => invoke<ModelEntry[]>("list_models", { site: site ?? null }),
+  listModels: () => invoke<ModelEntry[]>("list_models"),
   getModelState: () => invoke<ModelState>("get_model_state"),
   selectModel: (id: string | null) => invoke<ModelState>("select_model", { id }),
   inferImage: (batchId: number, imageId: number, boxes: PixelBox[]) =>

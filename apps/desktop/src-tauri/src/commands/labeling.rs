@@ -305,6 +305,7 @@ pub(crate) mod tests_support {
         let db = Mutex::new(open_memory());
         let req = CreateRequest {
             pressed_ts: "2026-12-09_150000".into(),
+            label_format: Default::default(),
             rows: vec![CreateRow {
                 path: d.to_string_lossy().into(),
                 site_name: "Bottom".into(),
@@ -377,6 +378,7 @@ mod tests {
         let db = Mutex::new(open_memory());
         let req = CreateRequest {
             pressed_ts: "2026-12-09_150000".into(),
+            label_format: Default::default(),
             rows: vec![CreateRow {
                 path: d.to_string_lossy().into(),
                 site_name: "Bottom".into(),

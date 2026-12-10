@@ -14,10 +14,5 @@
         "center": true
       }
     ]
-  },
-  "bundle": {
-    "resources": {
-      "../../../models/sorting/": "models/"
-    }
   }
 }

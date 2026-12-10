@@ -7,7 +7,7 @@
   4. models/sorting/<id>/ 에 model.tar, okng_model.json, config.resolved.yaml, meta.json 등록
 
 예 (레포 루트):
-  .venv-train\\Scripts\\python.exe scripts\\train\\deepsad_initial.py --deepsad <DeepSAD-main> ^
+  .venv\\Scripts\\python.exe scripts\\train\\deepsad_initial.py --deepsad <DeepSAD-main> ^
       --data fake_ivs_dataset\\fake_ivs_dataset --work <작업 폴더>
 """
 import argparse

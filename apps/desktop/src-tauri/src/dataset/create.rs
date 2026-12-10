@@ -4,8 +4,9 @@
 //! - 4점 보정(applied)은 worker로 보정해서 쓰고, 원본은 .internal\originals\.tmp_<name>\에
 //!   바이트 그대로 복사했다가 배치 폴더와 함께 이름을 바꾼다(9.1).
 
+use super::label_import::LabelFormat;
 use super::naming::{self, BatchName};
-use super::scan::{scan_folder, FolderScan};
+use super::scan::{scan_folder_as, FolderScan};
 use super::warp::{Computed, WarpSpec, Warper};
 use super::{mtime_ms, mtime_str, stem_of};
 use crate::db::repo_batches::{self, NewBatch};
@@ -50,6 +51,9 @@ fn default_warp_mode() -> String {
 pub struct CreateRequest {
     pub pressed_ts: String,
     pub rows: Vec<CreateRow>,
+    /// 폴더 라벨 형식 (팝업에서 고름, 모든 폴더 공통)
+    #[serde(default)]
+    pub label_format: LabelFormat,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -171,7 +175,7 @@ pub fn create_batches(
     let prepared: Vec<Prepared> = rows
         .into_iter()
         .map(|(row, site, memo)| {
-            let scan = scan_folder(Path::new(&row.path), profile);
+            let scan = scan_folder_as(Path::new(&row.path), profile, req.label_format);
             Prepared {
                 row,
                 site,
@@ -532,25 +536,18 @@ fn write_files<'a>(
         let size = imagesize::size(&dst)
             .map_err(|_| BatchErr::Failed(format!("이미지 크기를 읽을 수 없습니다: {file}")))?;
 
+        // 라벨은 검사 때 고른 형식으로 읽어 YOLO로 바꿔 두었다(scan.rs). 배치에는 YOLO txt로 쓴다.
         let mut label = None;
-        if let Some(txt) = p.scan.labels.get(file) {
-            match std::fs::read_to_string(src_dir.join(txt))
-                .map_err(|e| e.to_string())
-                .and_then(|t| yolo::parse(&t, profile.num_classes()))
-            {
-                Ok(boxes) => {
-                    let lp = lbl_dir.join(format!("{}.txt", stem_of(file)));
-                    std::fs::write(&lp, yolo::format(&boxes))?;
-                    let meta = std::fs::metadata(&lp)?;
-                    label = Some(LabelState {
-                        box_count: boxes.len() as i64,
-                        mtime_ms: mtime_ms(&meta),
-                        size: meta.len() as i64,
-                        updated_at: mtime_str(&meta),
-                    });
-                }
-                Err(e) => log::warn!("라벨을 가져오지 못함 {txt}: {e}"),
-            }
+        if let Some(boxes) = p.scan.labels.get(file) {
+            let lp = lbl_dir.join(format!("{}.txt", stem_of(file)));
+            std::fs::write(&lp, yolo::format(boxes))?;
+            let meta = std::fs::metadata(&lp)?;
+            label = Some(LabelState {
+                box_count: boxes.len() as i64,
+                mtime_ms: mtime_ms(&meta),
+                size: meta.len() as i64,
+                updated_at: mtime_str(&meta),
+            });
         }
 
         out.push(NewImage {
@@ -607,6 +604,7 @@ mod tests {
     fn req(rows: Vec<String>) -> CreateRequest {
         CreateRequest {
             pressed_ts: "2026-11-26_181500".into(),
+            label_format: Default::default(),
             rows: rows
                 .into_iter()
                 .map(|p| CreateRow {

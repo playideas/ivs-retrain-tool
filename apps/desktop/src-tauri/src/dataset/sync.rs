@@ -138,6 +138,7 @@ mod tests {
         let db = Mutex::new(open_memory());
         let req = CreateRequest {
             pressed_ts: "2026-11-26_181500".into(),
+            label_format: Default::default(),
             rows: vec![CreateRow {
                 path: d.to_string_lossy().into(),
                 site_name: "Bottom".into(),

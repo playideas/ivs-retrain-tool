@@ -3,6 +3,7 @@
 pub mod create;
 #[cfg(test)]
 mod fake_dataset_check;
+pub mod label_import;
 pub mod naming;
 pub mod scan;
 pub mod sync;

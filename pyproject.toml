@@ -1,0 +1,88 @@
+[project]
+name = "ivs-retrain-tool"
+version = "0.1.0"
+description = "IVS retrain tool: inference worker (worker/) and initial-model training scripts (scripts/train/)"
+readme = "README.md"
+# Based on the EfficientAD repo pyproject (cu128 group). Python 3.12: 3.10 is end-of-life.
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # EfficientAD base dependencies
+    "numpy>=1.26",
+    "pillow>=10.0",
+    "tifffile>=2024.1",
+    "scikit-learn>=1.4",
+    "tqdm>=4.66",
+    "opencv-python-headless==5.1.0.95",
+    "matplotlib>=3.8",
+    "onnx>=1.16.0",
+    "pyyaml>=6.0",
+    # Inference worker (worker/ivs_worker) and YOLO training (scripts/train/yolo_initial.py)
+    "ultralytics==8.4.231",
+    # ultralytics needs opencv-python; keep it at the same version as the headless build
+    "opencv-python==5.1.0.95",
+    # Training scripts (DeepSAD / EfficientAD runners)
+    "lightning==2.6.6",
+    "pandas>=2.2",
+]
+
+# torch is environment-specific, so it lives in dependency groups.
+#   cu128 (default): torch 2.9.1 / CUDA 12.8. Needed for Blackwell (sm_120, e.g. RTX 5080);
+#                    cu126 and older wheels fail there with "no kernel image is available".
+#   cpu:             torch 2.9.1 CPU build, for development PCs without an NVIDIA GPU.
+# anomalib is pinned to 2.7.0 (EfficientAD training code requirement); no extras,
+# so torch isn't pulled up to 2.10.
+# The groups are mutually exclusive (see the uv conflicts below):
+#   uv sync                                  -> cu128
+#   uv sync --no-default-groups --group cpu  -> cpu
+[dependency-groups]
+cu128 = [
+    "torch==2.9.1",
+    "torchvision==0.24.1",
+    "anomalib==2.7.0",
+]
+cpu = [
+    "torch==2.9.1",
+    "torchvision==0.24.1",
+    "anomalib==2.7.0",
+]
+# Packaging the inference worker (scripts/build_worker.ps1 runs `uv sync --group build`,
+# which also puts the cu128 torch back: the shipped worker must be the CUDA build).
+build = [
+    "pyinstaller>=6.22.3",
+]
+
+[tool.uv]
+# Not a distributable package: uv only manages the environment (.venv).
+package = false
+default-groups = ["cu128"]
+# Lock wheels that exist for these platforms (otherwise the CPU index can pick a win_arm64-only torchvision).
+required-environments = [
+    "sys_platform == 'win32' and platform_machine == 'AMD64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+conflicts = [
+    [
+        { group = "cu128" },
+        { group = "cpu" },
+    ],
+]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu128", group = "cu128" },
+    { index = "pytorch-cpu", group = "cpu" },
+]
+torchvision = [
+    { index = "pytorch-cu128", group = "cu128" },
+    { index = "pytorch-cpu", group = "cpu" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

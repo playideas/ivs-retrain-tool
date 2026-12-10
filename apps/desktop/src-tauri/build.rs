@@ -1,10 +1,14 @@
 //! 빌드 스크립트
 //! - IVS_TOOL(sorting|cell, 기본 cell)로 profiles/<tool>.json을 골라 OUT_DIR/profile.json으로 넣는다.
 //! - 프로파일 스키마를 검증하고, 잘못되면 빌드를 실패시킨다(설계 4장).
+//! - release 빌드는 repo `models/<tool>/`를 OUT_DIR/models.pack으로 묶어 실행 파일에 넣는다
+//!   (설치 파일 없이 exe 하나로 배포, 2026-12-10 피드백). 형식은 src/resources.rs 참고.
+//!   debug 빌드는 빈 묶음을 넣고 repo 모델 폴더를 직접 읽는다.
 
 use serde_json::Value;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 fn fail(msg: &str) -> ! {
     panic!("[프로파일 검증 실패] {msg}");
@@ -45,11 +49,73 @@ fn main() {
         fail("프로파일 identifier와 tauri conf identifier가 다릅니다");
     }
 
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("profile.json");
-    std::fs::write(&out, &text).unwrap();
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    std::fs::write(out_dir.join("profile.json"), &text).unwrap();
     println!("cargo:rustc-env=IVS_TOOL={tool}");
 
+    let release = std::env::var("PROFILE").as_deref() == Ok("release");
+    pack_models(&repo_root.join("models").join(&tool), &out_dir.join("models.pack"), release);
+
     tauri_build::build();
+}
+
+/// models.pack: b"IVSPACK1", u64 stamp(FNV-1a, 경로+내용), u32 파일 수,
+/// 파일마다 u16 경로 길이, 경로(UTF-8, '/' 구분), u64 크기, 내용. 숫자는 little endian.
+/// 빈 묶음(debug)은 파일 수 0.
+fn pack_models(src: &Path, out: &Path, release: bool) {
+    println!("cargo:rerun-if-changed={}", src.display());
+    let mut files: Vec<(String, PathBuf)> = vec![];
+    if release {
+        if !src.is_dir() {
+            panic!(
+                "[모델 묶기 실패] {}가 없습니다. 드라이브의 ivs_models zip을 레포 루트에 풀어 두세요 (models/README.md).",
+                src.display()
+            );
+        }
+        collect(src, "", &mut files);
+        files.sort();
+        if files.is_empty() {
+            panic!("[모델 묶기 실패] {}가 비어 있습니다.", src.display());
+        }
+    }
+    let mut body: Vec<u8> = vec![];
+    let mut stamp: u64 = 0xcbf29ce484222325;
+    let mut fnv = |bytes: &[u8]| {
+        for b in bytes {
+            stamp ^= *b as u64;
+            stamp = stamp.wrapping_mul(0x100000001b3);
+        }
+    };
+    for (rel, path) in &files {
+        let data = std::fs::read(path).unwrap_or_else(|e| panic!("[모델 묶기 실패] {} ({e})", path.display()));
+        fnv(rel.as_bytes());
+        fnv(&data);
+        body.extend_from_slice(&(rel.len() as u16).to_le_bytes());
+        body.extend_from_slice(rel.as_bytes());
+        body.extend_from_slice(&(data.len() as u64).to_le_bytes());
+        body.extend_from_slice(&data);
+    }
+    let mut f = std::fs::File::create(out).unwrap();
+    f.write_all(b"IVSPACK1").unwrap();
+    f.write_all(&stamp.to_le_bytes()).unwrap();
+    f.write_all(&(files.len() as u32).to_le_bytes()).unwrap();
+    f.write_all(&body).unwrap();
+}
+
+fn collect(dir: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) {
+    for e in std::fs::read_dir(dir).unwrap().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue; // .gitkeep 등
+        }
+        let rel = if prefix.is_empty() { name.clone() } else { format!("{prefix}/{name}") };
+        let p = e.path();
+        if p.is_dir() {
+            collect(&p, &rel, out);
+        } else {
+            out.push((rel, p));
+        }
+    }
 }
 
 fn validate(p: &Value, tool: &str) {

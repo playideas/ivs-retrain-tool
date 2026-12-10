@@ -10,7 +10,7 @@ Base·Pallet = OK, Dirty = NG 로 쓴다.
   3. models/sorting/<id>/ 에 model_final.pth, metrics.json, config.resolved.yaml, meta.json 등록
 
 예 (레포 루트):
-  .venv-train\\Scripts\\python.exe scripts\\train\\efficientad_initial.py --efficientad <EfficientAD-main> ^
+  .venv\\Scripts\\python.exe scripts\\train\\efficientad_initial.py --efficientad <EfficientAD-main> ^
       --pallet-ad <work>\\sm_datasets\\pallet_ad --work <작업 폴더> --steps 2000
 세부 값(steps, image_size 등)은 프로젝트 담당자가 정한다. 여기 값은 파이프라인 검증용.
 """

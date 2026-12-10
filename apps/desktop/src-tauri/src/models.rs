@@ -1,6 +1,7 @@
 //! 초도 라벨링 모델 저장소 (설계 11.2)
 //!
-//! - 기본 제공: 설치 폴더 `resources\models\<model_id>\` (디버그 빌드는 레포 `models\<tool>\`도 본다)
+//! - 기본 제공: exe에 넣은 모델을 푼 `%LOCALAPPDATA%\<identifier>\resources\models\<model_id>\`
+//!   (resources.rs, 디버그 빌드는 레포 `models\<tool>\`를 본다)
 //! - 학습: `<데이터 루트>\.internal\models\<model_id>\`
 //! - UI에는 id·이름·학습 일시·구분·설명만 준다. 경로는 이 모듈 밖으로 내보내지 않는다.
 
@@ -39,15 +40,8 @@ pub struct ModelEntry {
     /// bundled | trained
     pub source: &'static str,
     pub description: Option<String>,
-    /// 개소 전용 모델이면 개소 이름. 없으면 모든 개소에 쓴다.
+    /// 개소 전용으로 학습한 모델이면 개소 이름 (참고용: 목록·추론은 개소와 상관없이 쓴다)
     pub site: Option<String>,
-}
-
-impl ModelEntry {
-    /// 이 개소의 배치에 쓸 수 있는 모델인가 (개소가 없는 모델은 어디든)
-    pub fn fits_site(&self, site: &str) -> bool {
-        self.site.as_deref().map_or(true, |s| s == site)
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -122,13 +116,9 @@ impl ModelStore {
         list
     }
 
-    /// site가 있으면 그 개소에 쓸 수 있는 모델만
-    pub fn list(&self, site: Option<&str>) -> Vec<ModelEntry> {
-        self.scan()
-            .into_iter()
-            .map(|m| m.entry)
-            .filter(|e| site.map_or(true, |s| e.fits_site(s)))
-            .collect()
+    /// 이 도구의 모델 전부 (배치 개소와 상관없이)
+    pub fn list(&self) -> Vec<ModelEntry> {
+        self.scan().into_iter().map(|m| m.entry).collect()
     }
 
     pub fn find(&self, id: &str) -> Option<ModelLocation> {
@@ -178,7 +168,7 @@ mod tests {
         put(t.path(), "dup", "cell", "2026-12-05T09:00:00", true); // 같은 id → 학습 우선
 
         let store = ModelStore::new("cell", vec![b.path().into()], t.path().into());
-        let list = store.list(None);
+        let list = store.list();
         assert_eq!(
             list.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
             vec!["dup", "a"]
@@ -194,7 +184,7 @@ mod tests {
     }
 
     #[test]
-    fn list_filters_by_site() {
+    fn list_ignores_site() {
         let b = tempfile::tempdir().unwrap();
         put(b.path(), "kfd", "cell", "2026-12-01T00:00:00", true);
         for (id, site) in [("au", "Anode Cup Upper"), ("cl", "Cathode Cup Lower")] {
@@ -205,13 +195,11 @@ mod tests {
         }
         let t = tempfile::tempdir().unwrap();
         let store = ModelStore::new("cell", vec![b.path().into()], t.path().into());
-        let ids = |site| {
-            let mut v: Vec<String> = store.list(site).into_iter().map(|m| m.id).collect();
-            v.sort();
-            v
-        };
-        assert_eq!(ids(None), vec!["au", "cl", "kfd"]);
-        assert_eq!(ids(Some("Anode Cup Upper")), vec!["au", "kfd"]);
-        assert_eq!(ids(Some("Bottom")), vec!["kfd"]);
+        let mut list = store.list();
+        list.sort_by(|a, b| a.id.cmp(&b.id));
+        let ids: Vec<&str> = list.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, vec!["au", "cl", "kfd"]); // 개소 전용 모델도 모두 나온다
+        assert_eq!(list[0].site.as_deref(), Some("Anode Cup Upper"));
+        assert_eq!(list[2].site, None);
     }
 }

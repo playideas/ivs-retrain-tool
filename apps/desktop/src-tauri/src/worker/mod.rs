@@ -34,22 +34,47 @@ pub struct Launch {
     pub program: PathBuf,
     pub args: Vec<String>,
     pub cwd: PathBuf,
+    /// 띄우기 전에 이 폴더(exe 옆 worker\)를 cwd(리소스 폴더)로 복사한다
+    pub stage_from: Option<PathBuf>,
 }
 
+pub const WORKER_EXE: &str = "ivs_worker.exe";
+
 impl Launch {
-    /// 실행 파일 찾기
-    /// 1. 설치 폴더 `resources\worker\ivs_worker.exe` (PyInstaller onedir, M6)
-    /// 2. 디버그 빌드: 레포 `.venv\Scripts\python.exe -m ivs_worker` (cwd = 레포 worker\)
+    fn frozen(dir: PathBuf, stage_from: Option<PathBuf>) -> Launch {
+        Launch {
+            program: dir.join(WORKER_EXE),
+            args: vec![],
+            cwd: dir,
+            stage_from,
+        }
+    }
+
+    /// 실행 파일 찾기 (PyInstaller onedir, M6)
+    /// 1. 배포 폴더의 exe 옆 `worker\`가 리소스 폴더 `%LOCALAPPDATA%\<identifier>\resources\worker\`와
+    ///    다른 빌드(BUILD_ID)면, 처음 띄울 때 리소스 폴더로 복사해서 쓴다(모델과 같은 방식).
+    /// 2. 리소스 폴더 `resources\worker\ivs_worker.exe`
+    /// 3. exe 옆 `worker\ivs_worker.exe`
+    /// 4. 디버그 빌드: 레포 `.venv\Scripts\python.exe -m ivs_worker` (cwd = 레포 worker\)
     pub fn resolve(resource_dir: Option<&Path>) -> Option<Launch> {
-        if let Some(dir) = resource_dir {
-            let exe = dir.join("worker").join("ivs_worker.exe");
-            if exe.is_file() {
-                return Some(Launch {
-                    program: exe,
-                    args: vec![],
-                    cwd: dir.join("worker"),
-                });
+        let exe_side = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("worker")))
+            .filter(|d| d.join(WORKER_EXE).is_file());
+        let res_side = resource_dir.map(|d| d.join("worker"));
+        if let Some(res) = res_side {
+            let res_ok = res.join(WORKER_EXE).is_file();
+            if let Some(src) = &exe_side {
+                if !res_ok || crate::resources::build_id(src) != crate::resources::build_id(&res) {
+                    return Some(Launch::frozen(res, Some(src.clone())));
+                }
             }
+            if res_ok {
+                return Some(Launch::frozen(res, None));
+            }
+        }
+        if let Some(src) = exe_side {
+            return Some(Launch::frozen(src, None));
         }
         if cfg!(debug_assertions) {
             let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
@@ -59,6 +84,7 @@ impl Launch {
                     program: py,
                     args: vec!["-m".into(), "ivs_worker".into()],
                     cwd: repo.join("worker"),
+                    stage_from: None,
                 });
             }
         }
@@ -94,7 +120,9 @@ struct Proc {
 }
 
 pub struct WorkerManager {
-    launch: Option<Launch>,
+    launch: Mutex<Option<Launch>>,
+    /// 처음 실행: exe 옆 worker\를 리소스 폴더로 복사하는 중 (오래 걸릴 수 있어 요청이 기다린다)
+    preparing: AtomicBool,
     log_dir: PathBuf,
     proc: Mutex<Option<Proc>>,
     status: Mutex<WorkerStatus>,
@@ -109,7 +137,8 @@ pub struct WorkerManager {
 impl WorkerManager {
     pub fn new(launch: Option<Launch>, log_dir: PathBuf) -> Self {
         WorkerManager {
-            launch,
+            launch: Mutex::new(launch),
+            preparing: AtomicBool::new(false),
             log_dir,
             proc: Mutex::new(None),
             status: Mutex::new(WorkerStatus {
@@ -152,10 +181,11 @@ impl WorkerManager {
 
     /// 앱 시작 때 1회: 띄우고 `system.info` 확인
     pub fn start(&self) {
-        if self.launch.is_none() {
+        if self.launch.lock().unwrap().is_none() {
             self.fail("worker 실행 파일이 없습니다.");
             return;
         }
+        self.stage();
         match self
             .spawn()
             .and_then(|_| self.call("system.info", json!({}), TIMEOUT_INFO))
@@ -172,9 +202,43 @@ impl WorkerManager {
         }
     }
 
-    fn spawn(&self) -> AppResult<()> {
-        let launch = self
+    /// exe 옆 worker\를 리소스 폴더로 복사한다(처음 실행, 또는 워커 빌드가 바뀐 경우).
+    /// 실패하면 exe 옆 폴더에서 바로 띄운다.
+    fn stage(&self) {
+        let Some((src, dst)) = self
             .launch
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|l| l.stage_from.clone().map(|s| (s, l.cwd.clone())))
+        else {
+            return;
+        };
+        self.preparing.store(true, Ordering::SeqCst);
+        self.set_status(WorkerStatus {
+            state: "starting",
+            info: None,
+            reason: Some("처음 실행이라 추론 엔진을 준비하는 중입니다. 1~2분 걸릴 수 있습니다.".into()),
+        });
+        log::info!("worker 복사: {} → {}", src.display(), dst.display());
+        let t0 = Instant::now();
+        let next = match crate::resources::stage_dir(&src, &dst) {
+            Ok(n) => {
+                log::info!("worker 복사 완료: 파일 {n}개, {:?}", t0.elapsed());
+                Launch::frozen(dst, None)
+            }
+            Err(e) => {
+                log::error!("worker를 리소스 폴더로 복사하지 못해 exe 옆 폴더에서 실행합니다: {e}");
+                Launch::frozen(src, None)
+            }
+        };
+        *self.launch.lock().unwrap() = Some(next);
+        self.preparing.store(false, Ordering::SeqCst);
+    }
+
+    fn spawn(&self) -> AppResult<()> {
+        let guard = self.launch.lock().unwrap();
+        let launch = guard
             .as_ref()
             .ok_or_else(|| AppError::new("WORKER_UNAVAILABLE", "worker 실행 파일이 없습니다."))?;
         let mut cmd = Command::new(&launch.program);
@@ -254,7 +318,7 @@ impl WorkerManager {
         }
         // 시작(또는 재시작) 중이면 끝날 때까지 기다린다
         let t0 = std::time::Instant::now();
-        while self.status().state == "starting" && t0.elapsed() < TIMEOUT_INFO {
+        while self.status().state == "starting" && (t0.elapsed() < TIMEOUT_INFO || self.preparing.load(Ordering::SeqCst)) {
             std::thread::sleep(Duration::from_millis(100));
         }
         let alive = self

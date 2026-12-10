@@ -5,5 +5,6 @@ pub mod infer_batch;
 pub mod labeling;
 pub mod models;
 pub mod pipeline;
+pub mod shortcut;
 pub mod training;
 pub mod worker;

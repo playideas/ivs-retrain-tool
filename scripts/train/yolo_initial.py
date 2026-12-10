@@ -10,7 +10,7 @@
 | 소팅 CellOD | sm_datasets/cell_od | yolov8s | 0 Cell → OK [TBD] | SortingCellOD (팔레트 크롭) |
 
 예 (레포 루트):
-  .venv-train\\Scripts\\python.exe scripts\\train\\yolo_initial.py --tool cell --model-key CellKFD --label "셀 검출 (KFD)" ^
+  .venv\\Scripts\\python.exe scripts\\train\\yolo_initial.py --tool cell --model-key CellKFD --label "셀 검출 (KFD)" ^
       --base yolov8m.pt --data-yaml <work>\\cd_datasets\\cell_od\\data.yaml --class-map "{\\"0\\": \\"cell\\"}" --work <work>
 """
 import argparse

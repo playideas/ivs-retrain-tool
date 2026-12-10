@@ -154,17 +154,6 @@ impl ModelService {
             .map(|s| s.id.clone())
     }
 
-    /// 고른 모델이 이 개소의 배치에 맞는지 (개소 전용 모델만 검사)
-    pub fn check_site(&self, site: &str) -> Result<(), String> {
-        let s = self.state.lock().unwrap();
-        match &s.selected {
-            Some(e) if !e.fits_site(site) => Err(format!(
-                "이 배치의 개소({site})용 모델이 아닙니다. 모델을 다시 고르세요."
-            )),
-            _ => Ok(()),
-        }
-    }
-
     pub fn can_infer(&self) -> Result<(), String> {
         let s = self.state.lock().unwrap();
         match (s.selected.is_some(), s.load, s.can_infer) {
@@ -251,12 +240,9 @@ pub fn start_background(app: AppHandle) {
 // ---------------------------------------------------------------- commands
 
 #[tauri::command]
-pub async fn list_models(
-    state: State<'_, AppState>,
-    site: Option<String>,
-) -> AppResult<Vec<ModelEntry>> {
+pub async fn list_models(state: State<'_, AppState>) -> AppResult<Vec<ModelEntry>> {
     let models = state.models.clone();
-    tauri::async_runtime::spawn_blocking(move || models.store.list(site.as_deref()))
+    tauri::async_runtime::spawn_blocking(move || models.store.list())
         .await
         .map_err(|_| AppError::new("INTERNAL", "작업이 중단되었습니다."))
 }
@@ -319,7 +305,7 @@ pub async fn infer_image(
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         // DB는 잠깐만 잡는다(추론 중에는 놓는다)
-        let (path, w, h, site) = {
+        let (path, w, h) = {
             let conn = state.conn()?;
             let batch = repo_batches::get(&conn, batch_id)?;
             let img = repo_images::get(&conn, batch_id, image_id)?;
@@ -331,10 +317,9 @@ pub async fn infer_image(
                     .join(&img.file_name),
                 img.width as f64,
                 img.height as f64,
-                batch.site_name,
             )
         };
-        ready_for(&state, &site)?;
+        ready_for(&state)?;
         let keys = state.profile.class_keys();
         let v = infer_raw(&app, &path, context_json(&boxes, &keys))?;
         Ok(InferResult {
@@ -346,12 +331,11 @@ pub async fn infer_image(
     .map_err(|_| AppError::new("INTERNAL", "작업이 중단되었습니다."))?
 }
 
-/// 추론할 수 있는 상태인가: 모델 로드 완료 + 이 배치 개소에 맞는 모델
-pub(crate) fn ready_for(state: &AppState, site: &str) -> AppResult<()> {
+/// 추론할 수 있는 상태인가: 모델 로드 완료 (배치 개소와 상관없이 고른 모델을 쓴다)
+pub(crate) fn ready_for(state: &AppState) -> AppResult<()> {
     state
         .models
         .can_infer()
-        .and_then(|_| state.models.check_site(site))
         .map_err(|r| AppError::new("MODEL_NOT_READY", r))
 }
 

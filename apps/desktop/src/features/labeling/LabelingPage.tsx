@@ -54,7 +54,7 @@ export function LabelingPage({ batchId, imageId }: Props) {
   const [inferring, setInferring] = useState(false);
   const [batchInfer, setBatchInfer] = useState(false);
   const modelState = useModelState((s) => s.state);
-  const inferBlock = inferBlockReason(modelState, session?.batch.siteName);
+  const inferBlock = inferBlockReason(modelState);
   const canvasRef = useRef<BoxCanvasHandle>(null);
 
   // 자동 저장·단축키에서 최신 값을 읽기 위한 ref
@@ -379,7 +379,7 @@ export function LabelingPage({ batchId, imageId }: Props) {
             ?
           </button>
           {/* ⑤ 모델 선택·추론 */}
-          <ModelPicker site={session.batch.siteName} />
+          <ModelPicker />
           <button
             className="btn"
             onClick={inferCurrent}
@@ -405,7 +405,7 @@ export function LabelingPage({ batchId, imageId }: Props) {
       <div className="lb-body">
         {/* 도구 */}
         <div className="lb-tools">
-          <button className={`tool ${mode === "draw" ? "active" : ""}`} onClick={() => setMode("draw")} title="박스 그리기 (W)">
+          <button className={`tool ${mode === "draw" ? "active" : ""}`} onClick={() => setMode("draw")} title="박스 그리기 (W): 좌상단을 클릭한 뒤 우하단을 클릭. 취소는 Esc">
             박스
           </button>
           <button className={`tool ${mode === "select" ? "active" : ""}`} onClick={() => setMode("select")} title="선택·이동·크기 조절">

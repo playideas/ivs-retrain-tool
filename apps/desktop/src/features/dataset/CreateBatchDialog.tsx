@@ -11,6 +11,7 @@ import {
   type CreateFinishedEvent,
   type CreateProgressEvent,
   type FolderScan,
+  type LabelFormat,
   type Site,
   type WarpMode,
   type WarpSpec,
@@ -37,6 +38,13 @@ interface Job {
   cancelling: boolean;
 }
 
+/** 폴더 라벨 형식. txt 숫자만으로는 xyxy/xywh·픽셀/정규화를 가릴 수 없어 사용자가 고른다. */
+const LABEL_FORMATS: { value: LabelFormat; label: string; hint: string }[] = [
+  { value: "yolo", label: "YOLO (txt)", hint: "이미지와 같은 이름의 .txt — 한 줄에 클래스 번호, 중심 x, 중심 y, 폭, 높이 (이미지 크기로 나눈 0~1 값)" },
+  { value: "voc", label: "Pascal VOC (xml)", hint: "이미지와 같은 이름의 .xml — 클래스 이름과 픽셀 좌표(xmin, ymin, xmax, ymax)" },
+  { value: "coco", label: "COCO (json)", hint: "폴더 안의 COCO .json 파일 하나 — 클래스 이름과 픽셀 좌표(x, y, 폭, 높이)" },
+];
+
 export function CreateBatchDialog({ pressedTs, onClose }: { pressedTs: string; onClose: (changed: boolean) => void }) {
   const profile = useProfile();
   const warp4pt = profile.features.warp4pt;
@@ -49,6 +57,7 @@ export function CreateBatchDialog({ pressedTs, onClose }: { pressedTs: string; o
   const [dragOver, setDragOver] = useState(false);
   const [job, setJob] = useState<Job | null>(null);
   const [warpRow, setWarpRow] = useState<number | null>(null);
+  const [labelFormat, setLabelFormat] = useState<LabelFormat>("yolo");
   const rowsRef = useRef<Row[]>([]);
   const jobIdRef = useRef<number | null>(null);
   rowsRef.current = rows;
@@ -71,7 +80,7 @@ export function CreateBatchDialog({ pressedTs, onClose }: { pressedTs: string; o
       if (paths.length === 0) return;
       setScanning(true);
       try {
-        const scans = await ipc.scanFolders(paths);
+        const scans = await ipc.scanFolders(paths, labelFormat);
         const known = new Set(rowsRef.current.map((r) => r.scan.path.toLowerCase()));
         const added: Row[] = [];
         for (const s of scans) {
@@ -94,8 +103,28 @@ export function CreateBatchDialog({ pressedTs, onClose }: { pressedTs: string; o
         setScanning(false);
       }
     },
-    [warp4pt],
+    [warp4pt, labelFormat],
   );
+
+  // 라벨 형식을 바꾸면 이미 고른 폴더를 그 형식으로 다시 검사한다(개소·메모·4점은 그대로).
+  const changeLabelFormat = async (f: LabelFormat) => {
+    setLabelFormat(f);
+    const cur = rowsRef.current;
+    if (cur.length === 0) return;
+    setScanning(true);
+    try {
+      const scans = await ipc.scanFolders(
+        cur.map((r) => r.scan.path),
+        f,
+      );
+      const byPath = new Map(scans.map((s) => [s.path.toLowerCase(), s]));
+      setRows((rs) => rs.map((r) => ({ ...r, scan: byPath.get(r.scan.path.toLowerCase()) ?? r.scan })));
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setScanning(false);
+    }
+  };
 
   // 폴더 드래그 앤 드롭
   useEffect(() => {
@@ -153,6 +182,7 @@ export function CreateBatchDialog({ pressedTs, onClose }: { pressedTs: string; o
       );
       jobIdRef.current = await ipc.startCreateBatches({
         pressedTs,
+        labelFormat,
         rows: rows.map((r) => ({
           path: r.scan.path,
           siteName: r.site,
@@ -212,9 +242,26 @@ export function CreateBatchDialog({ pressedTs, onClose }: { pressedTs: string; o
             {scanning ? "폴더를 확인하는 중…" : "이미지 폴더를 여기로 끌어다 놓거나 눌러서 선택하세요 (여러 개 가능)"}
           </div>
 
+          <div className="label-format-row">
+            <span>라벨 형식</span>
+            {LABEL_FORMATS.map((f) => (
+              <label key={f.value} title={f.hint}>
+                <input
+                  type="radio"
+                  name="label-format"
+                  checked={labelFormat === f.value}
+                  disabled={!!job || scanning}
+                  onChange={() => changeLabelFormat(f.value)}
+                />
+                {f.label}
+              </label>
+            ))}
+            <span className="muted">{LABEL_FORMATS.find((f) => f.value === labelFormat)?.hint}</span>
+          </div>
+
           <div className="row-between">
             <div className="summary">
-              선택됨: 폴더 {formatCount(rows.length)}개 · 이미지 {formatCount(summary.images)}개 · 라벨 파일 {formatCount(summary.labels)}개
+              선택됨: 폴더 {formatCount(rows.length)}개 · 이미지 {formatCount(summary.images)}개 · 가져올 라벨 {formatCount(summary.labels)}개
               {summary.invalid > 0 && <span className="warn"> · 형식 오류로 빠진 라벨 {formatCount(summary.invalid)}개</span>}
               {summary.skipped > 0 && <span className="warn"> · 클래스 목록 불일치로 빠진 라벨 {formatCount(summary.skipped)}개</span>}
             </div>
@@ -254,6 +301,19 @@ export function CreateBatchDialog({ pressedTs, onClose }: { pressedTs: string; o
                           title={`폴더 classes.txt: ${r.scan.classesMismatch.folder.join(", ") || "(비어 있음)"}\n프로그램 클래스: ${r.scan.classesMismatch.profile.join(", ")}\n이 폴더의 라벨은 가져오지 않습니다.`}
                         >
                           클래스 목록 불일치
+                        </span>
+                      )}
+                      {r.scan.labelError && (
+                        <span className="badge warn" title={r.scan.labelError}>
+                          라벨을 가져올 수 없음
+                        </span>
+                      )}
+                      {r.scan.otherLabelFormats.length > 0 && (
+                        <span
+                          className="badge warn"
+                          title={`이 폴더에 ${r.scan.otherLabelFormats.join(", ")} 라벨 파일이 있습니다.\n그 형식이 맞다면 위의 [라벨 형식]을 바꾸세요.`}
+                        >
+                          다른 형식 라벨 있음
                         </span>
                       )}
                     </td>

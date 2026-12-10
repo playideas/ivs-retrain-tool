@@ -27,19 +27,18 @@ function subscribe() {
   ipc.getModelState().then((s) => useModelState.getState().set(s), () => {});
 }
 
-/** [모델 추론]을 못 쓰는 사유 (null이면 사용 가능). site: 연 배치의 개소 */
-export function inferBlockReason(s: ModelState | null, site?: string): string | null {
+/** [모델 추론]을 못 쓰는 사유 (null이면 사용 가능). 배치 개소와 상관없이 고른 모델을 쓴다 */
+export function inferBlockReason(s: ModelState | null): string | null {
   if (!s) return "모델 상태를 확인하는 중입니다.";
   if (!s.selected) return "모델을 선택하세요.";
-  if (site && s.selected.site && s.selected.site !== site) return `이 배치의 개소(${site})용 모델이 아닙니다. 모델을 다시 고르세요.`;
   if (s.load === "loading") return "모델을 불러오는 중입니다.";
-  if (s.worker.state === "starting") return "추론 엔진을 시작하는 중입니다.";
+  if (s.worker.state === "starting") return s.worker.reason ?? "추론 엔진을 시작하는 중입니다.";
   if (!s.canInfer) return s.reason ?? "모델 추론을 쓸 수 없습니다.";
   return null;
 }
 
-/** site: 연 배치의 개소. 그 개소용 모델(개소가 없는 모델 포함)만 보여준다 */
-export function ModelPicker({ site }: { site?: string }) {
+/** 이 도구의 모델을 개소와 상관없이 전부 보여준다 */
+export function ModelPicker() {
   const state = useModelState((s) => s.state);
   const [open, setOpen] = useState(false);
   const [models, setModels] = useState<ModelEntry[] | null>(null);
@@ -50,7 +49,7 @@ export function ModelPicker({ site }: { site?: string }) {
   useEffect(() => {
     if (!open) return;
     setModels(null);
-    ipc.listModels(site).then(setModels, (e) => {
+    ipc.listModels().then(setModels, (e) => {
       toast.error(errorMessage(e));
       setModels([]);
     });
@@ -69,7 +68,7 @@ export function ModelPicker({ site }: { site?: string }) {
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [open, site]);
+  }, [open]);
 
   const choose = (id: string | null) => {
     setOpen(false);

@@ -196,8 +196,8 @@ pub fn start_infer_batch(
     batch_id: i64,
     current: Option<CurrentImage>,
 ) -> AppResult<u64> {
-    let site = repo_batches::get(&*state.conn()?, batch_id)?.site_name;
-    ready_for(&state, &site)?;
+    repo_batches::get(&*state.conn()?, batch_id)?; // 없는 배치면 여기서 오류
+    ready_for(&state)?;
     if state.inferring.swap(true, Ordering::SeqCst) {
         return Err(AppError::new("BUSY", "이미 전체 추론을 하고 있습니다."));
     }

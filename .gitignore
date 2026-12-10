@@ -10,7 +10,6 @@ __pycache__/
 .pytest_cache/
 release/
 .venv/
-.venv-train/
 .tools/
 
 # 데이터·가중치: 따로 받는다 (README 참고)
