@@ -11,16 +11,22 @@
   "sites": ["Anode Cup Upper", "Anode Cup Lower", "Cathode Cup Upper", "Cathode Cup Lower",
             "Anode Cooling", "Cathode Cooling", "Bottom", "DSF"],
   "models": [
-    { "key": "CellKFD", "label": "셀 검출 (KFD)" },
-    { "key": "Fault_AnodeCupUpper",   "label": "Anode Cup Upper Fault",   "site": "Anode Cup Upper" },
-    { "key": "Fault_AnodeCupLower",   "label": "Anode Cup Lower Fault",   "site": "Anode Cup Lower" },
-    { "key": "Fault_CathodeCupUpper", "label": "Cathode Cup Upper Fault", "site": "Cathode Cup Upper" },
-    { "key": "Fault_CathodeCupLower", "label": "Cathode Cup Lower Fault", "site": "Cathode Cup Lower" },
-    { "key": "Fault_AnodeCooling",    "label": "Anode Cooling Fault",     "site": "Anode Cooling" },
-    { "key": "Fault_CathodeCooling",  "label": "Cathode Cooling Fault",   "site": "Cathode Cooling" },
-    { "key": "Fault_Bottom",          "label": "Bottom Fault",            "site": "Bottom" },
-    { "key": "Fault_DSF",             "label": "DSF Fault",               "site": "DSF" }
+    { "key": "CellKFD", "label": "셀 검출 (KFD)", "train": { "pipeline": "cell_od", "base": "yolov8m.pt", "epochs": 200 } },
+    { "key": "Fault_AnodeCupUpper",   "label": "Anode Cup Upper Fault",   "site": "Anode Cup Upper", "train": { "pipeline": "cell_fault", "base": "yolov8s.pt", "epochs": 200 } },
+    { "key": "Fault_AnodeCupLower",   "label": "Anode Cup Lower Fault",   "site": "Anode Cup Lower", "train": { "pipeline": "cell_fault", "base": "yolov8s.pt", "epochs": 200 } },
+    { "key": "Fault_CathodeCupUpper", "label": "Cathode Cup Upper Fault", "site": "Cathode Cup Upper", "train": { "pipeline": "cell_fault", "base": "yolov8s.pt", "epochs": 200 } },
+    { "key": "Fault_CathodeCupLower", "label": "Cathode Cup Lower Fault", "site": "Cathode Cup Lower", "train": { "pipeline": "cell_fault", "base": "yolov8s.pt", "epochs": 200 } },
+    { "key": "Fault_AnodeCooling",    "label": "Anode Cooling Fault",     "site": "Anode Cooling", "train": { "pipeline": "cell_fault", "base": "yolov8s.pt", "epochs": 200 } },
+    { "key": "Fault_CathodeCooling",  "label": "Cathode Cooling Fault",   "site": "Cathode Cooling", "train": { "pipeline": "cell_fault", "base": "yolov8s.pt", "epochs": 200 } },
+    { "key": "Fault_Bottom",          "label": "Bottom Fault",            "site": "Bottom", "train": { "pipeline": "cell_fault", "base": "yolov8s.pt", "epochs": 200 } },
+    { "key": "Fault_DSF",             "label": "DSF Fault",               "site": "DSF", "train": { "pipeline": "cell_fault", "base": "yolov8s.pt", "epochs": 200 } }
   ],
+  "training": {
+    "imgsz": 640,
+    "split": { "train": 0.8, "valid": 0.2, "seed": 0 },
+    "sweep": { "batch": [64], "weight_decay": [0.0005] },
+    "faultBlur": { "ksize": 31, "margin": [0.15, 0.15] }
+  },
   "frameRules": {
     "autoExcludeOnTrain": false,
     "exactlyOne": [["cell"]],

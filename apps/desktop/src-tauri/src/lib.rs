@@ -12,6 +12,7 @@ mod shortcut;
 mod sort;
 mod state;
 mod text;
+mod training;
 mod worker;
 mod yolo;
 
@@ -98,6 +99,20 @@ pub fn run() {
                 worker.set_on_status(move |_| commands::models::emit_state(&handle));
             }
 
+            // 학습 (설계 11.3): 최근 학습 1회 상태를 되살리고, 바뀔 때마다 화면에 알린다
+            let training = Arc::new(training::TrainingManager::new());
+            training.restore(&conn, &paths.runs().join("current"), |key| {
+                profile
+                    .models
+                    .iter()
+                    .find(|m| m.key == key)
+                    .map_or_else(|| key.to_string(), |m| m.label.clone())
+            });
+            {
+                let handle = app.handle().clone();
+                training.set_on_change(move |st| commands::training::emit_state(&handle, st));
+            }
+
             app.manage(AppState {
                 profile,
                 paths,
@@ -109,6 +124,7 @@ pub fn run() {
                 frontend_ready: AtomicBool::new(false),
                 worker,
                 models,
+                training,
             });
             commands::models::start_background(app.handle().clone());
             Ok(())
@@ -145,7 +161,8 @@ pub fn run() {
             commands::labeling::save_labels,
             commands::fs::list_examples,
             commands::fs::open_examples_folder,
-            commands::models::list_models,
+            commands::models::list_model_groups,
+            commands::models::get_model_info,
             commands::models::get_model_state,
             commands::models::select_model,
             commands::models::infer_image,
@@ -153,12 +170,17 @@ pub fn run() {
             commands::infer_batch::cancel_infer_batch,
             commands::shortcut::get_shortcut_offer,
             commands::shortcut::answer_shortcut_offer,
+            commands::training::get_training_state,
+            commands::training::get_training_summary,
+            commands::training::start_training,
+            commands::training::stop_training,
         ])
         .build(tauri::generate_context!())
         .expect("앱 실행 실패")
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 if let Some(state) = app.try_state::<AppState>() {
+                    state.training.kill_now();
                     state.worker.shutdown();
                 }
             }

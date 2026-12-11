@@ -10,6 +10,8 @@ export interface ModelDef {
   key: string;
   label: string;
   site?: string | null;
+  /** 학습 설정. 있으면 학습 화면에서 고를 수 있다 (값은 화면에 보이지 않음) */
+  train?: unknown;
 }
 
 export interface WarpConfig {

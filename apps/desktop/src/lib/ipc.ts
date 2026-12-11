@@ -152,12 +152,39 @@ export interface SaveResult {
 /** 모델 목록 항목: 경로는 받지 않는다 (11.2) */
 export interface ModelEntry {
   id: string;
+  /** 모델 종류 (프로파일 models[].key) */
+  modelKey: string;
   label: string;
   trainedAt: string;
   source: "bundled" | "trained";
   description: string | null;
   /** 개소 전용 모델이면 개소 이름 */
   site: string | null;
+}
+
+/** 모델 선택 메뉴의 한 줄: 모델 종류와 그 버전들(최신순) */
+export interface ModelGroup {
+  key: string;
+  label: string;
+  site: string | null;
+  /** 기본 버전: 마지막으로 고른 버전 → 기본 제공 → 가장 최근 학습 */
+  defaultId: string | null;
+  versions: ModelEntry[];
+}
+
+export interface TrainBatchInfo {
+  name: string;
+  sourceFolder: string | null;
+  site: string | null;
+  /** 학습에 쓴 이미지 수 (예전 모델은 없음) */
+  images: number | null;
+}
+
+/** 모델 정보 보기: 언제 어떤 데이터로 학습했는지 */
+export interface ModelInfo extends ModelEntry {
+  sites: string[];
+  trainval: TrainBatchInfo[];
+  test: TrainBatchInfo[];
 }
 
 export interface WorkerStatus {
@@ -213,6 +240,33 @@ export interface ShortcutOffer {
   name: string;
 }
 
+/** 학습 화면 ⑤ 학습 진행: 최근 학습 1회 (설계서 15쪽) */
+export interface TrainingState {
+  status: "idle" | "running" | "done" | "failed" | "stopped";
+  runId: number | null;
+  modelKey: string | null;
+  modelLabel: string | null;
+  /** `YYYY-MM-DD HH:MM:SS` */
+  startedAt: string | null;
+  /** 학습·검증 배치 수 */
+  batchCount: number;
+  stage: "prepare" | "train" | "evaluate" | null;
+  epoch: number;
+  epochs: number;
+  stopping: boolean;
+  message: string | null;
+  hasResult: boolean;
+}
+
+/** 학습 화면 ③ 학습 데이터: 고른 개소의 배치 중 용도를 켠 배치 수와 "저장됨" 장수 */
+export interface TrainingSummary {
+  trainvalBatches: number;
+  trainvalImages: number;
+  testBatches: number;
+  testImages: number;
+}
+
+export const EV_TRAINING_STATE = "training-state";
 export const EV_MODEL_STATE = "model-state";
 export const EV_INFER_PROGRESS = "infer-batch-progress";
 export const EV_INFER_FINISHED = "infer-batch-finished";
@@ -252,7 +306,8 @@ export const ipc = {
   saveLabels: (batchId: number, imageId: number, boxes: PixelBox[]) =>
     invoke<SaveResult>("save_labels", { batchId, imageId, boxes }),
 
-  listModels: () => invoke<ModelEntry[]>("list_models"),
+  listModelGroups: () => invoke<ModelGroup[]>("list_model_groups"),
+  getModelInfo: (id: string) => invoke<ModelInfo>("get_model_info", { id }),
   getModelState: () => invoke<ModelState>("get_model_state"),
   selectModel: (id: string | null) => invoke<ModelState>("select_model", { id }),
   inferImage: (batchId: number, imageId: number, boxes: PixelBox[]) =>
@@ -260,6 +315,11 @@ export const ipc = {
   startInferBatch: (batchId: number, current: { imageId: number; boxes: PixelBox[] } | null) =>
     invoke<number>("start_infer_batch", { batchId, current }),
   cancelInferBatch: (jobId: number) => invoke<boolean>("cancel_infer_batch", { jobId }),
+
+  getTrainingState: () => invoke<TrainingState>("get_training_state"),
+  getTrainingSummary: (sites: string[]) => invoke<TrainingSummary>("get_training_summary", { sites }),
+  startTraining: (modelKey: string, sites: string[]) => invoke<TrainingState>("start_training", { modelKey, sites }),
+  stopTraining: () => invoke<void>("stop_training"),
 
   listExamples: () => invoke<string[]>("list_examples"),
   openExamplesFolder: () => invoke<void>("open_examples_folder"),

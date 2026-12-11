@@ -2,6 +2,7 @@ use crate::commands::models::ModelService;
 use crate::error::{AppError, AppResult};
 use crate::paths::DataPaths;
 use crate::profile::Profile;
+use crate::training::TrainingManager;
 use crate::worker::WorkerManager;
 use rusqlite::Connection;
 use std::collections::HashMap;
@@ -25,6 +26,8 @@ pub struct AppState {
     pub worker: Arc<WorkerManager>,
     /// 모델 저장소·선택 상태 (설계 11.2)
     pub models: Arc<ModelService>,
+    /// 학습 실행 (설계 11.3). 한 번에 하나만
+    pub training: Arc<TrainingManager>,
 }
 
 impl AppState {

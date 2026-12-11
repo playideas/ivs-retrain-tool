@@ -695,6 +695,112 @@ td.ellipsis {
   background: var(--ok-bg);
   color: var(--ok);
 }
+.tag.default {
+  background: #e8f0fc;
+  color: var(--primary);
+}
+.tag.using {
+  background: var(--primary);
+  color: #fff;
+}
+/* 모델 선택: 왼쪽 모델 종류 · 오른쪽 버전 (2026-12-11 사용자 요청) */
+.model-menu.two-pane {
+  display: flex;
+  width: 620px;
+  height: 420px;
+  padding: 0;
+  overflow: hidden;
+}
+.mm-groups {
+  width: 250px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  padding: 4px;
+  border-right: 1px solid var(--line);
+}
+.mm-versions {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 4px;
+}
+.mm-group.active {
+  background: #f1f4f8;
+}
+.mm-group.on .model-name::before {
+  content: "● ";
+  color: var(--primary);
+}
+.mm-arrow {
+  color: var(--muted);
+  font-size: 11px;
+}
+.mm-head {
+  padding: 8px 10px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.model-item.mm-version {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 0 0;
+  cursor: default;
+}
+.mm-pick {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 8px 10px;
+  cursor: pointer;
+}
+.mm-version .model-item-top .model-name {
+  font-variant-numeric: tabular-nums;
+}
+.mm-info {
+  flex-shrink: 0;
+}
+/* 모델 정보 보기 */
+.model-info {
+  width: min(720px, calc(100vw - 60px));
+}
+.model-info .modal-body {
+  overflow-y: auto;
+}
+.mi-props {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 6px 12px;
+  margin: 0;
+}
+.mi-props dt {
+  color: var(--muted);
+}
+.mi-props dd {
+  margin: 0;
+}
+.mi-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mi-title {
+  font-weight: 600;
+}
+.mi-title .muted {
+  font-weight: 400;
+}
+.mi-table th:nth-child(1) {
+  width: 190px;
+}
+.mi-table th:nth-child(3) {
+  width: 150px;
+}
+.mi-table th:last-child {
+  width: 70px;
+}
 .lb-body {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr) 300px;
@@ -1131,4 +1237,137 @@ td.ellipsis {
 .btn.small.done {
   color: var(--ok);
   border-color: var(--ok);
+}
+
+/* 학습 (IVS-TR-01, 설계서 15쪽) */
+.tr-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 440px;
+  gap: 32px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 20px 24px;
+  align-items: start;
+}
+.tr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-right: 32px;
+  border-right: 1px solid var(--line);
+}
+.tr-row {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.tr-label {
+  font-weight: 600;
+  font-size: 15px;
+  padding-top: 5px;
+}
+.tr-select {
+  width: 340px;
+  max-width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  font: inherit;
+  background: #fff;
+}
+.tr-sites {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 220px));
+  gap: 8px 24px;
+  padding-top: 4px;
+}
+.tr-site {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.tr-data {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #f8f9fb;
+  max-width: 480px;
+}
+.btn.tr-start {
+  width: 300px;
+  padding: 10px 14px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+  background: #353b45;
+  border-color: #353b45;
+}
+.btn.tr-start:hover:not(:disabled) {
+  background: #23272e;
+}
+.tr-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tr-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 14px 16px;
+}
+.tr-progress.empty {
+  padding: 24px 16px;
+}
+.tr-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tr-model {
+  font-weight: 600;
+  font-size: 15px;
+}
+.tr-badge {
+  font-size: 13px;
+  padding: 3px 12px;
+  border-radius: 4px;
+  color: #fff;
+  background: #555c68;
+  white-space: nowrap;
+}
+.tr-badge.done {
+  background: var(--ok);
+}
+.tr-badge.failed {
+  background: var(--danger, #d93025);
+}
+.tr-badge.stopped {
+  background: #8a909a;
+}
+.tr-bar {
+  height: 12px;
+  background: #edeff2;
+}
+.tr-bar-fill {
+  height: 100%;
+  background: #353b45;
+  transition: width 0.3s;
+}
+.tr-epoch {
+  text-align: right;
+  color: var(--muted);
+}
+.tr-result {
+  display: flex;
+  justify-content: flex-end;
 }

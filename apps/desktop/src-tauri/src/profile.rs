@@ -18,6 +18,9 @@ pub struct Profile {
     pub classes: Vec<ClassDef>,
     pub sites: Vec<String>,
     pub models: Vec<ModelDef>,
+    /// 학습 공통 설정 (입력 크기, 분할, sweep 조합, Fault 블러). worker 학습 모드에 그대로 넘긴다.
+    #[serde(default)]
+    pub training: Option<serde_json::Value>,
     #[serde(default)]
     pub frame_rules: Option<FrameRules>,
 }
@@ -61,6 +64,9 @@ pub struct ModelDef {
     pub label: String,
     #[serde(default)]
     pub site: Option<String>,
+    /// 학습 설정 {pipeline, base, epochs}. 없으면 학습 화면에서 고를 수 없다.
+    #[serde(default)]
+    pub train: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

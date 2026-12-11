@@ -4,6 +4,7 @@ pub mod repo_batches;
 pub mod repo_images;
 pub mod repo_meta;
 pub mod repo_sites;
+pub mod repo_training;
 pub mod schema;
 
 use crate::error::AppResult;

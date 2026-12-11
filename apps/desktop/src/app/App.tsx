@@ -9,6 +9,7 @@ import { DatasetList } from "../features/dataset/DatasetList";
 import { BatchDetail } from "../features/dataset/BatchDetail";
 import { LabelingPage } from "../features/labeling/LabelingPage";
 import { TrainingPage } from "../features/training/TrainingPage";
+import { subscribeTraining } from "../features/training/store";
 import { ResultPage } from "../features/result/ResultPage";
 
 const TABS: { key: Tab; label: string }[] = [
@@ -25,6 +26,7 @@ export function App() {
 
   useEffect(() => {
     load().catch((e) => setLoadError(errorMessage(e)));
+    subscribeTraining();
   }, [load]);
 
   // 창 닫기: 학습 잠금 확인 → 자동 저장 → 종료 (8.4)

@@ -21,6 +21,7 @@ models/*/
 *.ckpt
 *.onnx
 EfficientAD-main.zip
+원본프로젝트(참고용)/
 
 # 내부 작업 문서
 IVS_재학습툴_설계프롬프트.md

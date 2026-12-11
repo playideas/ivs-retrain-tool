@@ -208,4 +208,42 @@ fn validate(p: &Value, tool: &str) {
             fail("warp.jpegQuality는 1~100이어야 합니다");
         }
     }
+
+    // 학습 설정 (Phase 2): 모델의 train이 있으면 학습 대상이다. 값은 worker 학습 모드가 그대로 쓴다.
+    let mut trainable = false;
+    for m in p["models"].as_array().into_iter().flatten() {
+        let t = &m["train"];
+        if t.is_null() {
+            continue;
+        }
+        trainable = true;
+        let key = m["key"].as_str().unwrap_or("?");
+        if !matches!(t["pipeline"].as_str(), Some("cell_od" | "cell_fault")) {
+            fail(&format!("모델 {key}: train.pipeline은 cell_od | cell_fault여야 합니다"));
+        }
+        if t["base"].as_str().map_or(true, |b| !b.ends_with(".pt")) {
+            fail(&format!("모델 {key}: train.base는 .pt 파일 이름이어야 합니다"));
+        }
+        if t["epochs"].as_u64().unwrap_or(0) == 0 {
+            fail(&format!("모델 {key}: train.epochs는 1 이상이어야 합니다"));
+        }
+        if t["pipeline"] == "cell_fault" && m["site"].as_str().is_none() {
+            fail(&format!("모델 {key}: cell_fault 모델은 site가 있어야 합니다"));
+        }
+    }
+    if trainable {
+        let tr = &p["training"];
+        if tr["imgsz"].as_u64().unwrap_or(0) == 0 {
+            fail("training.imgsz가 없습니다");
+        }
+        let v = tr["split"]["valid"].as_f64().unwrap_or(-1.0);
+        if !(v > 0.0 && v < 1.0) {
+            fail("training.split.valid는 0과 1 사이여야 합니다");
+        }
+        for k in ["batch", "weight_decay"] {
+            if tr["sweep"][k].as_array().map_or(true, |a| a.is_empty() || a.iter().any(|x| !x.is_number())) {
+                fail(&format!("training.sweep.{k}는 숫자 배열(1개 이상)이어야 합니다"));
+            }
+        }
+    }
 }

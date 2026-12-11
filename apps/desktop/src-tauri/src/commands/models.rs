@@ -7,7 +7,7 @@
 use crate::db::{repo_batches, repo_images, repo_meta};
 use crate::error::{AppError, AppResult};
 use crate::labels::PixelBox;
-use crate::models::{ModelEntry, ModelStore};
+use crate::models::{ModelEntry, ModelInfo, ModelStore};
 use crate::profile::Profile;
 use crate::state::AppState;
 use crate::worker::{WorkerManager, WorkerStatus, TIMEOUT_INFER, TIMEOUT_LOAD};
@@ -113,6 +113,10 @@ impl ModelService {
             emit_state(app);
             return Err(AppError::new("MODEL_NOT_FOUND", "모델을 찾을 수 없습니다."));
         };
+        // 고른 버전이 그 모델 종류의 기본값이 된다 (다음에 메뉴를 열면 이 버전이 기본으로 표시된다)
+        if let Ok(conn) = db.lock() {
+            repo_meta::set(&conn, &default_key(&loc.entry.model_key), &loc.entry.id)?;
+        }
         *self.state.lock().unwrap() = ModelLoad {
             selected: Some(loc.entry.clone()),
             load: "loading",
@@ -237,14 +241,111 @@ pub fn start_background(app: AppHandle) {
         .ok();
 }
 
+/// 모델 종류별 기본 버전 (app_meta). 사용자가 마지막으로 고른 버전
+fn default_key(model_key: &str) -> String {
+    format!("model_default:{model_key}")
+}
+
+/// 모델 선택 메뉴의 한 줄: 모델 종류 하나와 그 버전들 (2026-12-11 사용자 요청)
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelGroup {
+    pub key: String,
+    pub label: String,
+    pub site: Option<String>,
+    /// 기본 버전: 사용자가 마지막으로 고른 버전 → 없으면 기본 제공 → 없으면 가장 최근 학습
+    pub default_id: Option<String>,
+    /// 최신순
+    pub versions: Vec<ModelEntry>,
+}
+
+/// 프로파일 순서로 모델 종류를 묶는다. 프로파일에 없는 종류는 뒤에 붙인다.
+/// 버전이 없는 프로파일 모델도 보여준다(메뉴에서 "사용할 수 있는 모델이 없습니다").
+fn build_groups(
+    profile: &Profile,
+    entries: Vec<ModelEntry>,
+    chosen: impl Fn(&str) -> Option<String>,
+) -> Vec<ModelGroup> {
+    let mut groups: Vec<ModelGroup> = profile
+        .models
+        .iter()
+        .map(|m| ModelGroup {
+            key: m.key.clone(),
+            label: m.label.clone(),
+            site: m.site.clone(),
+            default_id: None,
+            versions: vec![],
+        })
+        .collect();
+    for e in entries {
+        // entries는 이미 최신순
+        match groups.iter_mut().find(|g| g.key == e.model_key) {
+            Some(g) => g.versions.push(e),
+            None => groups.push(ModelGroup {
+                key: e.model_key.clone(),
+                label: e.label.clone(),
+                site: e.site.clone(),
+                default_id: None,
+                versions: vec![e],
+            }),
+        }
+    }
+    for g in &mut groups {
+        let picked = chosen(&g.key).filter(|id| g.versions.iter().any(|v| &v.id == id));
+        g.default_id = picked
+            .or_else(|| {
+                g.versions
+                    .iter()
+                    .find(|v| v.source == "bundled")
+                    .map(|v| v.id.clone())
+            })
+            .or_else(|| g.versions.first().map(|v| v.id.clone()));
+    }
+    groups
+}
+
 // ---------------------------------------------------------------- commands
 
 #[tauri::command]
-pub async fn list_models(state: State<'_, AppState>) -> AppResult<Vec<ModelEntry>> {
-    let models = state.models.clone();
-    tauri::async_runtime::spawn_blocking(move || models.store.list())
-        .await
-        .map_err(|_| AppError::new("INTERNAL", "작업이 중단되었습니다."))
+pub async fn list_model_groups(app: AppHandle) -> AppResult<Vec<ModelGroup>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let entries = state.models.store.list();
+        let conn = state.conn()?;
+        Ok(build_groups(&state.profile, entries, |key| {
+            repo_meta::get(&conn, &default_key(key)).ok().flatten()
+        }))
+    })
+    .await
+    .map_err(|_| AppError::new("INTERNAL", "작업이 중단되었습니다."))?
+}
+
+/// 정보 보기: 언제 어떤 데이터로 학습했는지. 예전 모델(배치 이름만 남은 것)은 지금 DB의 같은 이름 배치로
+/// 원본 폴더·개소를 채운다(배치가 지워졌으면 이름만).
+#[tauri::command]
+pub async fn get_model_info(app: AppHandle, id: String) -> AppResult<ModelInfo> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut info = state
+            .models
+            .store
+            .info(&id)
+            .ok_or_else(|| AppError::new("MODEL_NOT_FOUND", "모델을 찾을 수 없습니다."))?;
+        let rows = repo_batches::list(&*state.conn()?)?;
+        for b in info.trainval.iter_mut().chain(info.test.iter_mut()) {
+            if let Some(r) = rows.iter().find(|r| r.name == b.name) {
+                if b.source_folder.is_none() && !r.source_folder_name.is_empty() {
+                    b.source_folder = Some(r.source_folder_name.clone());
+                }
+                if b.site.is_none() {
+                    b.site = Some(r.site_name.clone());
+                }
+            }
+        }
+        Ok(info)
+    })
+    .await
+    .map_err(|_| AppError::new("INTERNAL", "작업이 중단되었습니다."))?
 }
 
 #[tauri::command]
@@ -413,12 +514,56 @@ mod tests {
     fn entry() -> ModelEntry {
         ModelEntry {
             id: "m".into(),
+            model_key: "m".into(),
             label: "m".into(),
             trained_at: "".into(),
             source: "bundled",
             description: None,
             site: None,
         }
+    }
+
+    #[test]
+    fn groups_by_model_key_with_default() {
+        let mut p = test_profile();
+        p.models = serde_json::from_value(serde_json::json!([
+            {"key": "CellKFD", "label": "셀 검출 (KFD)"},
+            {"key": "Fault_Bottom", "label": "Bottom Fault", "site": "Bottom"},
+            {"key": "Fault_DSF", "label": "DSF Fault", "site": "DSF"}
+        ]))
+        .unwrap();
+        let e = |id: &str, key: &str, source: &'static str| ModelEntry {
+            id: id.into(),
+            model_key: key.into(),
+            source,
+            ..entry()
+        };
+        // 최신순으로 들어온다
+        let entries = vec![
+            e("kfd_t2", "CellKFD", "trained"),
+            e("bottom_t1", "Fault_Bottom", "trained"),
+            e("kfd_t1", "CellKFD", "trained"),
+            e("kfd_b", "CellKFD", "bundled"),
+            e("x", "Other", "trained"),
+        ];
+        let g = build_groups(&p, entries.clone(), |_| None);
+        let keys: Vec<&str> = g.iter().map(|g| g.key.as_str()).collect();
+        assert_eq!(keys, vec!["CellKFD", "Fault_Bottom", "Fault_DSF", "Other"]);
+        let ids: Vec<&str> = g[0].versions.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(ids, vec!["kfd_t2", "kfd_t1", "kfd_b"]);
+        // 고른 적이 없으면 최신 학습이 아니라 기본 제공, 기본 제공이 없으면 가장 최근
+        assert_eq!(g[0].default_id.as_deref(), Some("kfd_b"));
+        assert_eq!(g[1].default_id.as_deref(), Some("bottom_t1"));
+        assert!(g[2].versions.is_empty() && g[2].default_id.is_none());
+        assert_eq!(g[1].site.as_deref(), Some("Bottom"));
+        // 한 번 고르면 그 버전이 기본값. 지워진 버전이면 무시한다
+        let g = build_groups(&p, entries, |k| match k {
+            "CellKFD" => Some("kfd_t1".into()),
+            "Fault_Bottom" => Some("deleted".into()),
+            _ => None,
+        });
+        assert_eq!(g[0].default_id.as_deref(), Some("kfd_t1"));
+        assert_eq!(g[1].default_id.as_deref(), Some("bottom_t1"));
     }
 
     #[test]

@@ -41,6 +41,11 @@ pub struct Launch {
 pub const WORKER_EXE: &str = "ivs_worker.exe";
 
 impl Launch {
+    /// PyInstaller로 묶은 실행 파일인가 (아니면 개발용 `python -m ivs_worker`)
+    pub fn is_frozen(&self) -> bool {
+        self.program.file_name().map_or(false, |n| n.eq_ignore_ascii_case(WORKER_EXE))
+    }
+
     fn frozen(dir: PathBuf, stage_from: Option<PathBuf>) -> Launch {
         Launch {
             program: dir.join(WORKER_EXE),
@@ -162,6 +167,20 @@ impl WorkerManager {
         self.status.lock().unwrap().clone()
     }
 
+    /// 학습 모드(`--train`)로 띄울 실행 방법. 상주 worker와 같은 실행 파일이다.
+    /// 처음 실행이라 리소스 폴더로 복사하는 중이면 기다리지 않고 알린다.
+    pub fn training_launch(&self) -> AppResult<Launch> {
+        let launch = self.launch.lock().unwrap().clone();
+        match launch {
+            Some(l) if self.preparing.load(Ordering::SeqCst) || l.stage_from.is_some() => Err(AppError::new(
+                "WORKER_PREPARING",
+                "추론 엔진을 준비하는 중입니다. 잠시 뒤 다시 시작하세요.",
+            )),
+            Some(l) => Ok(l),
+            None => Err(AppError::new("WORKER_UNAVAILABLE", "학습 실행 파일이 없습니다.")),
+        }
+    }
+
     fn set_status(&self, st: WorkerStatus) {
         *self.status.lock().unwrap() = st.clone();
         if let Some(f) = self.on_status.lock().unwrap().as_ref() {
@@ -248,6 +267,8 @@ impl WorkerManager {
             .env("PYTHONIOENCODING", "utf-8")
             .env("PYTHONUNBUFFERED", "1")
             .env("YOLO_OFFLINE", "1")
+            // 원본(IVS.DATASET.BUILDER worklog #25)처럼 Ultralytics의 패키지 자동 설치를 끈다
+            .env("YOLO_AUTOINSTALL", "false")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
@@ -275,10 +296,7 @@ impl WorkerManager {
             std::thread::Builder::new()
                 .name("worker-stdout".into())
                 .spawn(move || {
-                    for line in BufReader::new(stdout).lines() {
-                        let Ok(line) = line else { break };
-                        route(&pending, &line);
-                    }
+                    for_each_line_lossy(stdout, |line| route(&pending, line));
                     alive.store(false, Ordering::SeqCst);
                     // 기다리던 요청은 sender가 사라지면서 끊김으로 끝난다
                     pending.lock().unwrap().clear();
@@ -292,10 +310,7 @@ impl WorkerManager {
             std::thread::Builder::new()
                 .name("worker-stderr".into())
                 .spawn(move || {
-                    for line in BufReader::new(stderr).lines() {
-                        let Ok(line) = line else { break };
-                        append_worker_log(&dir, &line);
-                    }
+                    for_each_line_lossy(stderr, |line| append_worker_log(&dir, line));
                 })
                 .ok();
         }
@@ -492,6 +507,30 @@ impl WorkerManager {
     }
 }
 
+/// 자식 프로세스 출력을 줄 단위로 끝까지 읽는다. UTF-8이 아닌 바이트는 U+FFFD로 바꾸고 계속 읽는다.
+///
+/// `BufRead::lines()`는 UTF-8이 아닌 줄에서 오류를 내는데, 그때 읽기를 멈추면 파이프가 닫혀
+/// 자식이 다음에 쓸 때 실패한다(Windows Python: `OSError: [Errno 22] Invalid argument`).
+/// 그래서 읽기는 파이프가 끝날 때(자식 종료)까지 멈추지 않는다.
+pub(crate) fn for_each_line_lossy(reader: impl std::io::Read, mut f: impl FnMut(&str)) {
+    let mut reader = BufReader::new(reader);
+    let mut buf = Vec::new();
+    loop {
+        buf.clear();
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
+            Ok(_) => {
+                while matches!(buf.last(), Some(b'\n' | b'\r')) {
+                    buf.pop();
+                }
+                f(&String::from_utf8_lossy(&buf));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+}
+
 fn route(pending: &Mutex<HashMap<u64, Sender<Msg>>>, line: &str) {
     let Ok(v) = serde_json::from_str::<Value>(line) else {
         log::warn!(
@@ -545,4 +584,21 @@ fn append_worker_log(dir: &Path, line: &str) {
     }
     #[cfg(debug_assertions)]
     eprintln!("[worker] {line}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::for_each_line_lossy;
+
+    #[test]
+    fn reads_past_non_utf8_lines() {
+        // cp949 "학습" 줄이 섞여도 멈추지 않고 끝까지 읽는다 (CRLF·마지막 줄 개행 없음 포함)
+        let input: &[u8] = b"first\r\n\xc7\xd0\xbd\xc0 start\nlast";
+        let mut lines = Vec::new();
+        for_each_line_lossy(input, |l| lines.push(l.to_string()));
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[0], "first");
+        assert!(lines[1].ends_with(" start") && lines[1].contains('\u{FFFD}'));
+        assert_eq!(lines[2], "last");
+    }
 }

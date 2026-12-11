@@ -145,6 +145,13 @@ release\IVS_Sorting_<버전>\
   worker\                  추론 워커 (PyInstaller onedir, CUDA 12.8 PyTorch 포함, 약 수 GB)
 ```
 
+- 워커 폴더에는 학습 탭이 쓰는 것도 함께 들어갑니다(레포에 없으니 빌드 전에 준비).
+  - `.tools\ivs_dataset_builder\` : IVS.DATASET.BUILDER 실행 파일(`cd_dataset_build.exe`, `sm_dataset_build.exe`)과 `opencv_world4100.dll` → 워커의 `builder\`
+  - `.tools\weights\yolov8s.pt`, `yolov8m.pt` : YOLO 학습 기본 가중치 → 워커의 `weights\`. 없으면 Ultralytics 공식 릴리스에서 받습니다.
+    ```powershell
+    New-Item -ItemType Directory -Force .tools\weights | Out-Null
+    foreach ($m in "yolov8s", "yolov8m") { curl.exe -L -o ".tools\weights\$m.pt" "https://github.com/ultralytics/assets/releases/download/v8.3.0/$m.pt" }
+    ```
 - 도구 빌드는 `worker\dist\ivs_worker\`가 없으면 워커부터 묶습니다. 워커 코드나 의존성을 바꿨으면 `build_worker.ps1`을 먼저 실행하세요. 워커 빌드는 `uv sync --group build`로 cu128 torch와 PyInstaller를 맞춘 뒤 묶습니다.
 - `models/<도구>/`의 기본 모델이 exe 안에 들어가므로 먼저 모델을 풀어 두어야 합니다(없으면 빌드가 멈춥니다).
 - 처음 실행할 때 모델과 워커를 `%LOCALAPPDATA%\com.playidealab.ivs.<도구>\resources\`(`models\`, `worker\`)로 옮겨 놓고 씁니다. 워커 복사에 1~2분 걸릴 수 있으며, 그동안 라벨링 탭에 "추론 엔진을 준비하는 중"이 표시됩니다. 다음 실행부터는 바로 씁니다. exe나 워커가 새 빌드로 바뀌면 다시 옮깁니다.
@@ -153,7 +160,17 @@ release\IVS_Sorting_<버전>\
 - **새 버전 배포:** 새 버전 폴더(`IVS_<도구>_<새 버전>\`)를 통째로 복사해 그 안의 exe를 한 번 실행합니다. 바탕화면 바로가기가 옛 버전 exe를 가리키면 "바탕화면 바로가기를 새 버전으로 바꿀까요?"라고 묻고, [바꾸기]를 누르면 같은 이름의 바로가기를 새 exe로 덮어씁니다. 옛 버전 폴더는 확인이 끝난 뒤 지워도 됩니다(작업 데이터는 `C:\IVS`에 있음).
 - 화면 엔진으로 PC에 설치된 **Microsoft Edge WebView2 런타임**을 씁니다(Windows 11 기본 포함, Windows 10은 대부분 Windows 업데이트로 설치됨). 없으면 안내 창을 띄우고 종료합니다.
 
-## 8. 초도 모델 학습 스크립트 (선택)
+## 8. 학습 탭 (셀찍힘)
+
+학습 탭에서 모델 하나와 개소를 고르고 [학습 시작]을 누르면, 고른 개소의 배치 중 용도를 켠 배치의 "저장됨" 이미지로 학습합니다(설계서 14·15쪽).
+
+- 학습은 워커 실행 파일을 학습 모드(`ivs_worker --train`)로 따로 띄워서 합니다. 순서: IVS.DATASET.BUILDER(`cd_dataset_build`)로 학습 데이터 만들기(학습·검증 배치를 8:2로 분할, Fault는 셀 바깥 블러) → YOLO 학습(셀 검출 YOLOv8m, 개소별 Fault YOLOv8s) → 테스트 배치 추론 → 결과 저장
+- 결과는 `C:\IVS\cell\runs\current\`에 최근 1회만 남습니다(`result.json`, `progress.jsonl`, `train.log`, `job.json`). 학습한 모델은 `C:\IVS\cell\.internal\models\<모델 id>\`에 등록되어 라벨링 탭 모델 목록에 "학습"으로 바로 나옵니다.
+- 학습 설정(에포크, 입력 크기, 분할 비율, sweep 조합 batch × weight_decay, Fault 블러)은 화면에 보이지 않고 `profiles/cell.json`의 `models[].train`과 `training`에 있습니다. **지금 값은 임시값이며 담당자 확인이 필요합니다**(셀 검출 30 에포크, Fault 60 에포크, batch 16, weight_decay 0.0005 한 조합).
+- 라벨 규칙 위반 이미지(셀 박스 2개 이상 등)가 있으면 빌더가 멈추고 학습은 "실패"로 끝납니다. 어느 이미지인지는 `runs\current\train.log`와 앱 로그에 남습니다.
+- 개발 실행(`tauri dev`)에서는 레포 `.venv`로 학습하고, 빌더·가중치는 레포 `.tools\`에서 읽습니다.
+
+## 9. 초도 모델 학습 스크립트 (선택)
 
 `scripts/train/`은 원본 학습 코드를 그대로 호출해 초도 모델을 만들고 `models/<도구>/<id>/`에 등록합니다. 3장의 `.venv`에 학습 의존성(anomalib 2.7.0 고정, lightning 등)도 들어 있으므로 따로 환경을 만들 필요가 없습니다.
 

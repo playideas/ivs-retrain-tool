@@ -12,14 +12,13 @@ dependencies = [
     "tifffile>=2024.1",
     "scikit-learn>=1.4",
     "tqdm>=4.66",
-    "opencv-python-headless==5.1.0.95",
+    # Same as the IVS.DATASET.BUILDER pyproject (training wrappers of the original project)
+    "opencv-python-headless>=4.9,<5",
     "matplotlib>=3.8",
     "onnx>=1.16.0",
     "pyyaml>=6.0",
-    # Inference worker (worker/ivs_worker) and YOLO training (scripts/train/yolo_initial.py)
-    "ultralytics==8.4.231",
-    # ultralytics needs opencv-python; keep it at the same version as the headless build
-    "opencv-python==5.1.0.95",
+    # Inference worker and YOLO training: the version IVS.DATASET.BUILDER pins
+    "ultralytics==8.4.21",
     # Training scripts (DeepSAD / EfficientAD runners)
     "lightning==2.6.6",
     "pandas>=2.2",
@@ -55,6 +54,9 @@ build = [
 # Not a distributable package: uv only manages the environment (.venv).
 package = false
 default-groups = ["cu128"]
+# Like IVS.DATASET.BUILDER: Ultralytics asks for opencv-python (with GUI); both it and the
+# headless build install the cv2 module, so only the headless one is kept.
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
 # Lock wheels that exist for these platforms (otherwise the CPU index can pick a win_arm64-only torchvision).
 required-environments = [
     "sys_platform == 'win32' and platform_machine == 'AMD64'",
